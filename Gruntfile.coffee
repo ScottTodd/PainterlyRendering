@@ -86,6 +86,7 @@ module.exports = (grunt) ->
 				script: 'server.coffee'
 				options:
 					watch: [ 'server.coffee' ]
+					exec: 'node -r coffee-script/register'
 
 		stylus:
 			files:
@@ -139,7 +140,6 @@ module.exports = (grunt) ->
 
 	grunt.registerTask 'default', [
 		'coffeelint',
-		'codo',
 		'deploy-assets:dev',
 		'concurrent:dev'
 	]
