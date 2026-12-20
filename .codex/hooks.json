@@ -1,0 +1,19 @@
+{
+  "description": "M1 metadata-only session audit. Start Codex from the repository root.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/agent-session-start.mjs",
+            "timeout": 10,
+            "statusMessage": "Recording private M1 session metadata",
+            "additionalContextLimit": 200
+          }
+        ]
+      }
+    ]
+  }
+}

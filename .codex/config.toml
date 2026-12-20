@@ -1,0 +1,11 @@
+
+# Project-specific Codex configuration
+
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = false
+
+[features]
+hooks = true

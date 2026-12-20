@@ -1,0 +1,83 @@
+{
+  "format": "painterly-reference",
+  "version": 1,
+  "createdAt": "2026-12-20T12:30:39.735Z",
+  "sources": {
+    "revision": "855b9e0037e2f62222bbecb46bebbfbf3b3c4f0a",
+    "assets": {
+      "assets/model/sphere.js": "99382483fd0151738ab8ff4d78f829cae9206aad033abf9bc21538f0a336a2a5",
+      "assets/texture/stroke1.png": "c5f1f37051536c99502de6319ec796ad961ff4ce6bd8c75b81f5ef345f7a5f6a",
+      "assets/shader/depth.vs.glsl": "6ad5775b051a93afe2a995f9707aa643c01e9f9479990acd5834ec7b33189fcf",
+      "assets/shader/depth.fs.glsl": "bd2e9cb4404d9778430e928964bf7fc09a2fc45bffd1c5b66c11855805f73746",
+      "assets/shader/stroke.vs.glsl": "77d1f6dff93565e0af4b9b68ff5468d45e10cbaaa1c10be7202567569c12faaf",
+      "assets/shader/stroke.fs.glsl": "375f925216274f21b276db94621d5e3c67cef6cdff9c028692707d50457494a2"
+    },
+    "rendererSources": {
+      "assets/script/Graphics.coffee": "92836e4776d1895c4774b68647cd6fa487ca05afdb45a360c0bde84102e9dda7",
+      "assets/script/Game.coffee": "b17aae43fde7e8204802ae01a291eb39e906f2e2a09203f8ab3389daafe40bce",
+      "assets/script/StrokeMesh.coffee": "c83f3a38a7354dbcdeb3d8cd7350a9a842a9616ccf8273762d426bd5bbed2ab6",
+      "assets/script/StrokeMeshLayer.coffee": "abf2f2b4df8c0c6e2bdb5fec196e69519dd4c3d1582035d1c729f72c762240ae",
+      "assets/script/meshVerticesNormalsUVs.coffee": "08cd5643c593a47c0412681c11b4c97544c06b880f18d49046a2a8d3d974095c"
+    }
+  },
+  "datasetSha256": "656b06f429ffb465743a7c22944cccca9b9f52c980d57e1c91165284382e2c4a",
+  "referencePngSha256": "e8f5a4c5d9b9244fa0dca58e44ac66aa17833d700ba8bc3265a3c3319ffad4d2",
+  "environment": {
+    "browserVersion": "158.0.8127.108",
+    "executablePath": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "headless": true,
+    "chromiumSandbox": true,
+    "blockedExternalOrigins": [
+      "http://netdna.bootstrapcdn.com",
+      "http://fonts.googleapis.com"
+    ],
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "devicePixelRatio": 1,
+    "width": 1000,
+    "height": 500,
+    "webgl": "WebGL 1.0 (OpenGL ES 2.0 Chromium)",
+    "vendor": "WebKit",
+    "renderer": "ANGLE (Intel, Intel(R) Graphics (0x0000A7AB) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "timerQueryAvailable": true,
+    "contextAttributes": {
+      "alpha": true,
+      "antialias": false,
+      "depth": true,
+      "desynchronized": false,
+      "failIfMajorPerformanceCaveat": false,
+      "powerPreference": "default",
+      "premultipliedAlpha": true,
+      "preserveDrawingBuffer": true,
+      "stencil": true,
+      "xrCompatible": false
+    }
+  },
+  "state": {
+    "samplerCalls": 1,
+    "strokeCount": 500,
+    "strokeSizePixels": 150,
+    "depthTarget": [
+      1000,
+      500
+    ],
+    "camera": [
+      0,
+      0,
+      2
+    ],
+    "objectPosition": [
+      0,
+      0,
+      0
+    ]
+  },
+  "captureChecks": {
+    "nonWhitePixels": 161731,
+    "distinctVisibleRgb": 6266
+  },
+  "note": "One random original-sampler realization, frozen in ordered data. No claim of regeneration from a seed."
+}

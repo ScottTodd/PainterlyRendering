@@ -8,3 +8,9 @@ public
 *.bbl
 *.blg
 .DS_Store
+VulkanPort/build/
+# Private agent evidence, raw transcripts and generated audit logs.
+/.m1-private/
+/.agent-logs/
+/.codex/config.toml.backup
+/artifacts/

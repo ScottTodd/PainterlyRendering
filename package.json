@@ -5,7 +5,14 @@
 	"version": "0.0.0",
 	"scripts": {
 		"start": "grunt",
-		"build": "grunt deploy-assets:dev"
+		"build": "grunt deploy-assets:dev",
+		"reference:baseline": "node scripts/reference/capture.mjs baseline",
+		"reference:create": "node scripts/reference/capture.mjs create",
+		"reference:verify": "node scripts/reference/capture.mjs verify",
+		"reference:check": "node scripts/reference/check.mjs",
+		"reference:benchmark": "node scripts/reference/capture.mjs benchmark",
+		"reference:interactive": "node scripts/reference/capture.mjs interactive",
+		"image:compare": "node scripts/reference/compare.mjs"
 	},
 	"repository": {
 		"type": "git",
@@ -13,8 +20,8 @@
 	},
 	"dependencies": {
 		"cannon": "0.5.0",
-		"express": "4.0.0-rc3",
 		"errorhandler": "1.0.0",
+		"express": "4.22.3",
 		"jquery": "2.1.0",
 		"js-yaml": "3.0.2",
 		"morgan": "1.0.0",
@@ -38,7 +45,10 @@
 		"grunt-contrib-uglify": "0.4.0",
 		"grunt-contrib-watch": "0.5.3",
 		"grunt-nodemon": "0.2.1",
-		"load-grunt-tasks": "0.4.0"
+		"load-grunt-tasks": "0.4.0",
+		"playwright-core": "1.66.1",
+		"pngjs": "7.0.0",
+		"ssim.js": "5.0.1"
 	},
 	"engines": {
 		"node": "0.10.x"

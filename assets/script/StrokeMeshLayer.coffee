@@ -39,6 +39,29 @@ randomHSLs = (nStrokes, colorOpts) ->
 
 
 module.exports = class StrokeMeshLayer
+	@generatedLayers = 0
+
+	@fromData: (data, resources) ->
+		n = data.nStrokes
+		check Number.isInteger(n) and n > 0 and n <= 15000,
+			'invalid stroke count'
+		for [name, width] in [ ['positions', 3], ['normals', 3],
+				['uvs', 2], ['colours', 3] ]
+			array = data[name]
+			check Array.isArray(array) and array.length == n, name
+			for vector in array
+				check Array.isArray(vector) and vector.length == width, name
+				check vector.every((x) -> typeof x == 'number' and isFinite x),
+					'non-finite stroke value'
+		opts = $.extend {}, data,
+			vertices: (new three.Vector3(v...) for v in data.positions)
+			normals: (new three.Vector3(v...) for v in data.normals)
+			uvs: (new three.Vector2(v...) for v in data.uvs)
+			colors: ((new three.Color).setRGB(v...) for v in data.colours)
+			strokeTexture: resources.texture data.strokeTexture
+			objectTexture: null
+		new StrokeMeshLayer opts
+
 	###
 	@param opts
 	geometry: three.Geometry
@@ -55,6 +78,7 @@ module.exports = class StrokeMeshLayer
 		lum: Number OR [Number, Number]
 	###
 	@of: (opts) ->
+		StrokeMeshLayer.generatedLayers += 1
 		geometry = getOpt opts, 'geometry'
 
 		outOpts = { }
@@ -113,6 +137,7 @@ module.exports = class StrokeMeshLayer
 
 		@_strokeSize =
 			strokeSize
+		@_hasUVs = hasUVs
 
 		uniforms =
 			strokeTexture:
@@ -196,10 +221,32 @@ module.exports = class StrokeMeshLayer
 		@_strokeSystem.geometry.vertices.length
 
 	setupUsingGraphics: (graphics) ->
-		graphics.divPromise().then =>
+		@_ready = graphics.divPromise().then =>
 			@setUniform 'depthTexture', graphics.depthTexture()
 			@setUniform 'strokeSize', @_strokeSize * graphics.size()
-		.done()
+		@_ready.done()
+
+	ready: ->
+		@_ready
+
+	exportData: ->
+		system = @_strokeSystem
+		values = (vectors) -> (v.toArray() for v in vectors)
+		data =
+			nStrokes: @nStrokes()
+			positions: values system.geometry.vertices
+			normals: values system.material.attributes.strokeVertexNormal.value
+			uvs: values system.material.attributes.strokeUV.value
+			colours: ([c.r, c.g, c.b] for c in system.geometry.colors)
+			hasUVs: @_hasUVs
+			strokeSize: @_strokeSize
+			strokeTexture: 'stroke1'
+			objectTexture: null
+		for key in [ 'enableRotation', 'curveFactor', 'depthEpsilon',
+				'specularIntensity', 'specularPower', 'specularMin',
+				'specularFadeIn' ]
+			data[key] = system.material.uniforms[key].value
+		data
 
 	addToParent: (parent) ->
 		parent.add @_strokeSystem

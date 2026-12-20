@@ -7,9 +7,15 @@ ParametersGame = require './games/ParametersGame'
 TextureGame = require './games/TextureGame'
 
 game =
-	new ParametersGame
+	if /(?:^|[?&])reference=1(?:&|$)/.test window.location.search
+		null
+	else
+		new ParametersGame
 
 ($ 'document').ready ->
+	unless game?
+		(require './reference/ReferenceScene')()
+		return
 	($ playButton).hide()
 
 	game.bindToDiv $ '#glContainer'
