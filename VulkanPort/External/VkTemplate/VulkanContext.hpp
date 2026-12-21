@@ -2,6 +2,8 @@
 
 #include <vulkan/vulkan.h>
 #include <vector>
+#include <string>
+#include <optional>
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -26,12 +28,13 @@ constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 
 class VulkanContext {
 public:
-    VulkanContext(uint32_t width, uint32_t height, const char* title);
+    VulkanContext(uint32_t width, uint32_t height, const char* title,
+        std::optional<std::string> preferredDeviceName = std::nullopt);
     ~VulkanContext();
     void run();
 
 private:
-    void init();
+    void init(const std::optional<std::string>& preferredDeviceName);
     void drawFrame();
     void initImGui();
     void drawSettings();
@@ -62,4 +65,5 @@ private:
     std::vector<VkDescriptorSet> descriptorSets;
     painterly::ParametersController settings;
     bool imguiInitialized = false;
+    std::string deviceName;
 };

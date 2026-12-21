@@ -32,7 +32,7 @@ The first configure needs network access if GLM is not installed or if the ImGui
 `VulkanContext::init()` creates objects in dependency order:
 
 1. **Window and surface.** `VulkanWindow` starts GLFW and creates the 1280×720 window. `VulkanInstance` creates a `VkInstance`; GLFW then creates a `VkSurfaceKHR` for that window.
-2. **Device and queues.** `VulkanDevice` selects a physical GPU that supports graphics and presentation, creates a logical device, and obtains graphics and present queues.
+2. **Device and queues.** `VulkanDevice` selects a physical GPU that supports graphics and presentation, creates a logical device, and obtains graphics and present queues. By default it prefers a suitable NVIDIA GPU, falling back to the first suitable GPU if NVIDIA is unavailable. `VulkanContext` can optionally receive an exact preferred device name as its fourth constructor argument; if that name is missing or unsuitable, startup reports an error instead of silently choosing another GPU.
 3. **Swapchain.** `VulkanSwapchain` chooses a supported surface format and present mode, creates swapchain images, and makes an image view for each image. These images are the rotating set of render targets shown by the window.
 4. **Render pass and framebuffers.** The render pass describes the color attachment and its clear/present layouts. A framebuffer binds each swapchain image view to that render pass.
 5. **Graphics pipeline.** `VulkanPipeline` loads `vert.spv` and `frag.spv`, creates shader modules, defines vertex input and rasterization state, and creates the pipeline layout and graphics pipeline.
@@ -106,6 +106,14 @@ The command buffer is selected by acquired swapchain image, while the uniform bu
 | Queue | Ordered execution stream for graphics work or presentation. |
 | Semaphore | Synchronizes GPU queue operations and image presentation. |
 | Fence | Lets the CPU wait for submitted GPU work to finish. |
+
+For example, the optional preference can be supplied when constructing the context:
+
+```cpp
+VulkanContext app(1280, 720, "Rotating Vulkan Cube", "NVIDIA GeForce RTX 4070");
+```
+
+The name must match the Vulkan physical-device name reported by the driver. Leave out the fourth argument to prefer NVIDIA, with automatic fallback to another suitable GPU.
 
 ## Settings and rendering responsibilities
 

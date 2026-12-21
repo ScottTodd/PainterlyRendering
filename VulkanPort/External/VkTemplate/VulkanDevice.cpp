@@ -4,10 +4,15 @@
 #include <vector>
 #include <iostream>
 
+namespace {
+constexpr uint32_t NVIDIA_VENDOR_ID = 0x10DE;
+}
+
 // Constructor: Pick physical device and create logical device
-VulkanDevice::VulkanDevice(VkInstance instance, VkSurfaceKHR surface)
+VulkanDevice::VulkanDevice(VkInstance instance, VkSurfaceKHR surface,
+    const std::optional<std::string>& preferredDeviceName)
     : instance(instance), surface(surface) {
-    pickPhysicalDevice();
+    pickPhysicalDevice(preferredDeviceName);
     createLogicalDevice();
 }
 
@@ -19,7 +24,7 @@ VulkanDevice::~VulkanDevice() {
 }
 
 // Select a suitable physical device (GPU)
-void VulkanDevice::pickPhysicalDevice() {
+void VulkanDevice::pickPhysicalDevice(const std::optional<std::string>& preferredDeviceName) {
     uint32_t deviceCount = 0;
     vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
 
@@ -30,14 +35,39 @@ void VulkanDevice::pickPhysicalDevice() {
     std::vector<VkPhysicalDevice> devices(deviceCount);
     vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
 
+    bool requestedDeviceFound = false;
+    VkPhysicalDevice fallbackDevice = VK_NULL_HANDLE;
     for (const auto& dev : devices) {
-        if (isDeviceSuitable(dev)) {
-            physicalDevice = dev;
-            break;
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(dev, &properties);
+        const bool hasPreference = preferredDeviceName && !preferredDeviceName->empty();
+        if (hasPreference) {
+            if (*preferredDeviceName != properties.deviceName) continue;
+            requestedDeviceFound = true;
+            if (isDeviceSuitable(dev)) {
+                physicalDevice = dev;
+                break;
+            }
+        } else if (isDeviceSuitable(dev)) {
+            if (fallbackDevice == VK_NULL_HANDLE) fallbackDevice = dev;
+            if (properties.vendorID == NVIDIA_VENDOR_ID) {
+                physicalDevice = dev;
+                break;
+            }
         }
     }
 
+    if (physicalDevice == VK_NULL_HANDLE && (!preferredDeviceName || preferredDeviceName->empty())) {
+        physicalDevice = fallbackDevice;
+    }
+
     if (physicalDevice == VK_NULL_HANDLE) {
+        if (preferredDeviceName && !preferredDeviceName->empty()) {
+            if (!requestedDeviceFound) {
+                throw std::runtime_error("Requested Vulkan device was not found: " + *preferredDeviceName);
+            }
+            throw std::runtime_error("Requested Vulkan device is not suitable: " + *preferredDeviceName);
+        }
         throw std::runtime_error("Failed to find a suitable GPU!");
     }
 

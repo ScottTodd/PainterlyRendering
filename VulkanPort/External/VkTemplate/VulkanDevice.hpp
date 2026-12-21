@@ -3,11 +3,13 @@
 #include <vulkan/vulkan.h>
 #include <vector>
 #include <optional>
+#include <string>
 
 class VulkanDevice {
 public:
     // Constructor: initializes device and queues
-    VulkanDevice(VkInstance instance, VkSurfaceKHR surface);
+    VulkanDevice(VkInstance instance, VkSurfaceKHR surface,
+        const std::optional<std::string>& preferredDeviceName = std::nullopt);
 
     // Destructor: cleans up logical device
     ~VulkanDevice();
@@ -49,7 +51,7 @@ private:
 
     QueueFamilyIndices queueIndices;  // ✅ Cached result after device selection
 
-    void pickPhysicalDevice();
+    void pickPhysicalDevice(const std::optional<std::string>& preferredDeviceName);
     bool isDeviceSuitable(VkPhysicalDevice device);
     QueueFamilyIndices findQueueFamilies(VkPhysicalDevice device); // still private
     void createLogicalDevice();

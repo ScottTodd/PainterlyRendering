@@ -15,16 +15,17 @@ struct MVP {
     glm::mat4 proj;
 };
 
-VulkanContext::VulkanContext(uint32_t w, uint32_t h, const char* t)
+VulkanContext::VulkanContext(uint32_t w, uint32_t h, const char* t,
+    std::optional<std::string> preferredDeviceName)
     : width(w), height(h), title(t) {
-    init();
+    init(preferredDeviceName);
 }
 
 VulkanContext::~VulkanContext() {
     cleanup();
 }
 
-void VulkanContext::init() {
+void VulkanContext::init(const std::optional<std::string>& preferredDeviceName) {
     LOG_INFO("Initializing Vulkan Context...");
 
     vulkanWindow = new VulkanWindow(width, height, title);
@@ -35,7 +36,10 @@ void VulkanContext::init() {
     instance = new VulkanInstance(false);
     vulkanWindow->createAndGetSurface(instance->getInstance());
 
-    device = new VulkanDevice(instance->getInstance(), vulkanWindow->getSurface());
+    device = new VulkanDevice(instance->getInstance(), vulkanWindow->getSurface(), preferredDeviceName);
+    VkPhysicalDeviceProperties physicalDeviceProperties{};
+    vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &physicalDeviceProperties);
+    deviceName = physicalDeviceProperties.deviceName;
     swapchain = new VulkanSwapchain(device->getPhysicalDevice(), device->getDevice(), vulkanWindow->getSurface(), width, height);
     renderPass = new VulkanRenderPass(device->getDevice(), swapchain->getImageFormat());
     framebuffer = new VulkanFramebuffer(device->getDevice(), renderPass->get(), swapchain->getImageViews(), swapchain->getExtent());
@@ -221,6 +225,8 @@ void VulkanContext::drawSettings() {
     }
 
     ImGui::TextWrapped("These controls update the painterly settings model. The cube shader does not use them yet.");
+    ImGui::Separator();
+    ImGui::Text("Running on: %s", deviceName.c_str());
     ImGui::End();
 }
 
