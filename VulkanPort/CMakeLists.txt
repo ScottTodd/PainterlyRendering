@@ -7,7 +7,17 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Vulkan REQUIRED)
 find_package(glfw3 3.3 CONFIG REQUIRED)
+find_program(GLSLC_EXECUTABLE NAMES glslc REQUIRED)
 include(FetchContent)
+
+find_package(glm CONFIG QUIET)
+if(NOT TARGET glm::glm)
+    FetchContent_Declare(glm
+        GIT_REPOSITORY https://github.com/g-truc/glm.git
+        GIT_TAG 1.0.3
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(glm)
+endif()
 
 FetchContent_Declare(imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
@@ -23,26 +33,23 @@ else()
     message(FATAL_ERROR "The glfw3 package did not provide a known CMake target")
 endif()
 
-find_program(SLANGC_EXECUTABLE NAMES slangc REQUIRED)
-set(SHADER_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+set(VK_TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/External/VkTemplate")
 set(SHADER_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${SHADER_OUTPUT_DIR}")
-
-function(compile_slang_shader source entry stage output)
-    add_custom_command(
-        OUTPUT "${SHADER_OUTPUT_DIR}/${output}"
-        COMMAND "${SLANGC_EXECUTABLE}" "${SHADER_SOURCE_DIR}/${source}"
-            -target spirv -entry "${entry}" -stage "${stage}"
-            -o "${SHADER_OUTPUT_DIR}/${output}"
-        DEPENDS "${SHADER_SOURCE_DIR}/${source}"
-        VERBATIM)
-endfunction()
-
-compile_slang_shader(triangle.vert.slang vertexMain vertex triangle.vert.spv)
-compile_slang_shader(triangle.frag.slang fragmentMain fragment triangle.frag.spv)
+add_custom_command(
+    OUTPUT "${SHADER_OUTPUT_DIR}/vert.spv"
+    COMMAND "${GLSLC_EXECUTABLE}" -fshader-stage=vert
+        "${VK_TEMPLATE_DIR}/vertex.vert" -o "${SHADER_OUTPUT_DIR}/vert.spv"
+    DEPENDS "${VK_TEMPLATE_DIR}/vertex.vert"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${SHADER_OUTPUT_DIR}/frag.spv"
+    COMMAND "${GLSLC_EXECUTABLE}" -fshader-stage=frag
+        "${VK_TEMPLATE_DIR}/fragment.frag" -o "${SHADER_OUTPUT_DIR}/frag.spv"
+    DEPENDS "${VK_TEMPLATE_DIR}/fragment.frag"
+    VERBATIM)
 add_custom_target(VulkanPortShaders DEPENDS
-    "${SHADER_OUTPUT_DIR}/triangle.vert.spv"
-    "${SHADER_OUTPUT_DIR}/triangle.frag.spv")
+    "${SHADER_OUTPUT_DIR}/vert.spv" "${SHADER_OUTPUT_DIR}/frag.spv")
 
 add_library(imgui STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp
@@ -54,15 +61,24 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR})
 target_link_libraries(imgui PUBLIC Vulkan::Vulkan ${GLFW_TARGET})
 
-add_executable(VulkanPort main.cpp Settings/ParametersController.cpp)
+file(GLOB VK_TEMPLATE_SOURCES CONFIGURE_DEPENDS "${VK_TEMPLATE_DIR}/*.cpp")
+list(REMOVE_ITEM VK_TEMPLATE_SOURCES "${VK_TEMPLATE_DIR}/main.cpp")
+add_library(VkTemplateCore STATIC
+    ${VK_TEMPLATE_SOURCES}
+    "${CMAKE_CURRENT_SOURCE_DIR}/Settings/ParametersController.cpp")
+target_include_directories(VkTemplateCore PUBLIC "${VK_TEMPLATE_DIR}")
+target_link_libraries(VkTemplateCore PUBLIC Vulkan::Vulkan ${GLFW_TARGET} glm::glm imgui)
+target_compile_definitions(VkTemplateCore PRIVATE
+    VULKAN_CUBE_SHADER_DIR="${SHADER_OUTPUT_DIR}")
+
+add_executable(VulkanPort main.cpp)
 add_dependencies(VulkanPort VulkanPortShaders)
-target_link_libraries(VulkanPort PRIVATE Vulkan::Vulkan ${GLFW_TARGET} imgui)
-target_compile_definitions(VulkanPort PRIVATE
-    GLFW_INCLUDE_VULKAN
-    VULKANPORT_SHADER_DIR="${SHADER_OUTPUT_DIR}")
+target_link_libraries(VulkanPort PRIVATE VkTemplateCore)
 
 if(MSVC)
     target_compile_options(VulkanPort PRIVATE /W4 /permissive-)
+    target_compile_options(VkTemplateCore PRIVATE /W4 /permissive-)
 else()
     target_compile_options(VulkanPort PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(VkTemplateCore PRIVATE -Wall -Wextra -Wpedantic)
 endif()
