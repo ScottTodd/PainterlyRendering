@@ -23,8 +23,8 @@
 #endif
 
 namespace {
-constexpr uint32_t WIDTH = 900;
-constexpr uint32_t HEIGHT = 650;
+constexpr uint32_t WIDTH = 1280;
+constexpr uint32_t HEIGHT = 720;
 const std::vector<const char*> DEVICE_EXTENSIONS = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
 void check(VkResult result, const char* operation) {
@@ -414,6 +414,8 @@ private:
     }
 
     void drawSettings() {
+        ImGui::SetNextWindowPos(ImVec2(16.0f, 16.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(500.0f, 680.0f), ImGuiCond_Always);
         ImGui::Begin("Painterly settings");
         constexpr const char* geometries[] = {"sphere", "bunny", "teapot", "quad", "bounce"};
         int geometryIndex = 0;
