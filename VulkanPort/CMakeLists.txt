@@ -7,6 +7,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Vulkan REQUIRED)
 find_package(glfw3 3.3 CONFIG REQUIRED)
+include(FetchContent)
+
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.93.1
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(imgui)
 
 if(TARGET glfw)
     set(GLFW_TARGET glfw)
@@ -37,9 +44,19 @@ add_custom_target(VulkanPortShaders DEPENDS
     "${SHADER_OUTPUT_DIR}/triangle.vert.spv"
     "${SHADER_OUTPUT_DIR}/triangle.frag.spv")
 
-add_executable(VulkanPort main.cpp)
+add_library(imgui STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
+target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR})
+target_link_libraries(imgui PUBLIC Vulkan::Vulkan ${GLFW_TARGET})
+
+add_executable(VulkanPort main.cpp Settings/ParametersController.cpp)
 add_dependencies(VulkanPort VulkanPortShaders)
-target_link_libraries(VulkanPort PRIVATE Vulkan::Vulkan ${GLFW_TARGET})
+target_link_libraries(VulkanPort PRIVATE Vulkan::Vulkan ${GLFW_TARGET} imgui)
 target_compile_definitions(VulkanPort PRIVATE
     GLFW_INCLUDE_VULKAN
     VULKANPORT_SHADER_DIR="${SHADER_OUTPUT_DIR}")

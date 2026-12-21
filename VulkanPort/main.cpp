@@ -1,5 +1,10 @@
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
+#include <backends/imgui_impl_glfw.h>
+#include <backends/imgui_impl_vulkan.h>
+#include <imgui.h>
+
+#include "Settings/ParametersController.hpp"
 
 #include <algorithm>
 #include <array>
@@ -80,6 +85,8 @@ private:
     std::vector<VkSemaphore> renderFinished;
     std::vector<VkFence> inFlight;
     size_t frame = 0;
+    painterly::ParametersController settings;
+    bool imguiInitialized = false;
 
     void initWindow() {
         if (!glfwInit()) throw std::runtime_error("Could not initialize GLFW");
@@ -101,6 +108,7 @@ private:
         createFramebuffers();
         createCommands();
         createSync();
+        initImGui();
     }
 
     void createInstance() {
@@ -368,6 +376,7 @@ private:
     void createCommands() {
         const auto families = queueFamilies(physicalDevice);
         VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        pool.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         pool.queueFamilyIndex = *families.graphics;
         check(vkCreateCommandPool(device, &pool, nullptr, &commandPool), "create command pool");
         commands.resize(framebuffers.size());
@@ -376,23 +385,102 @@ private:
         allocation.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         allocation.commandBufferCount = static_cast<uint32_t>(commands.size());
         check(vkAllocateCommandBuffers(device, &allocation, commands.data()), "allocate command buffers");
-        for (size_t i = 0; i < commands.size(); ++i) {
-            VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-            check(vkBeginCommandBuffer(commands[i], &begin), "begin command buffer");
-            VkClearValue clear{};
-            clear.color = {{0.035f, 0.045f, 0.07f, 1.0f}};
-            VkRenderPassBeginInfo pass{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-            pass.renderPass = renderPass;
-            pass.framebuffer = framebuffers[i];
-            pass.renderArea = {{0, 0}, extent};
-            pass.clearValueCount = 1;
-            pass.pClearValues = &clear;
-            vkCmdBeginRenderPass(commands[i], &pass, VK_SUBPASS_CONTENTS_INLINE);
-            vkCmdBindPipeline(commands[i], VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            vkCmdDraw(commands[i], 3, 1, 0, 0);
-            vkCmdEndRenderPass(commands[i]);
-            check(vkEndCommandBuffer(commands[i]), "record command buffer");
+    }
+
+    void initImGui() {
+        IMGUI_CHECKVERSION();
+        ImGui::CreateContext();
+        ImGui::StyleColorsDark();
+        if (!ImGui_ImplGlfw_InitForVulkan(window, true))
+            throw std::runtime_error("initialize ImGui GLFW backend failed");
+
+        const auto families = queueFamilies(physicalDevice);
+        ImGui_ImplVulkan_InitInfo info{};
+        info.ApiVersion = VK_API_VERSION_1_0;
+        info.Instance = instance;
+        info.PhysicalDevice = physicalDevice;
+        info.Device = device;
+        info.QueueFamily = *families.graphics;
+        info.Queue = graphicsQueue;
+        info.DescriptorPoolSize = 1000;
+        info.MinImageCount = static_cast<uint32_t>(images.size());
+        info.ImageCount = static_cast<uint32_t>(images.size());
+        info.PipelineInfoMain.RenderPass = renderPass;
+        info.PipelineInfoMain.Subpass = 0;
+        info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+        if (!ImGui_ImplVulkan_Init(&info))
+            throw std::runtime_error("initialize ImGui Vulkan backend failed");
+        imguiInitialized = true;
+    }
+
+    void drawSettings() {
+        ImGui::Begin("Painterly settings");
+        constexpr const char* geometries[] = {"sphere", "bunny", "teapot", "quad", "bounce"};
+        int geometryIndex = 0;
+        for (int i = 0; i < 5; ++i) {
+            if (settings.geometry == geometries[i]) geometryIndex = i;
         }
+        if (ImGui::Combo("Geometry", &geometryIndex, geometries, 5))
+            settings.geometry = geometries[geometryIndex];
+        ImGui::SliderFloat("Border", &settings.borderSize, 0.0f, 0.25f);
+        ImGui::SliderFloat("Ambient", &settings.ambient, 0.0f, 1.0f);
+
+        for (size_t i = 0; i < settings.layers.size(); ++i) {
+            auto& layer = settings.layers[i];
+            const std::string label = "Layer " + std::to_string(i + 1);
+            if (ImGui::TreeNode(label.c_str())) {
+                ImGui::Checkbox("Enabled", &layer.enabled);
+                ImGui::SliderInt("Stroke count", &layer.strokeCount, 0, 15000);
+                ImGui::SliderFloat("Stroke size", &layer.strokeSize, 0.04f, 0.4f);
+                ImGui::Checkbox("Rotate strokes", &layer.enableRotation);
+                ImGui::SliderFloat("Curve", &layer.curveFactor, 0.0f, 2.0f);
+                ImGui::SliderFloat2("Hue range", layer.hue.data(), 0.0f, 1.0f);
+                ImGui::SliderFloat2("Saturation range", layer.saturation.data(), 0.0f, 1.0f);
+                ImGui::SliderFloat2("Luminance range", layer.luminance.data(), 0.0f, 1.0f);
+                ImGui::SliderFloat("Specular amount", &layer.specularIntensity, 0.0f, 10.0f);
+                ImGui::SliderFloat("Specular power", &layer.specularPower, 0.0f, 10.0f);
+                ImGui::SliderFloat("Specular minimum", &layer.specularMin, 0.0f, 10.0f);
+                ImGui::SliderFloat("Specular fade", &layer.specularFadeIn, 0.0f, 5.0f);
+                ImGui::TreePop();
+            }
+        }
+
+        for (size_t i = 0; i < settings.lights.size(); ++i) {
+            auto& light = settings.lights[i];
+            const std::string label = "Light " + std::to_string(i + 1);
+            if (ImGui::TreeNode(label.c_str())) {
+                ImGui::Checkbox("Enabled", &light.enabled);
+                ImGui::SliderFloat("Latitude", &light.latitudeDegrees, -90.0f, 90.0f);
+                ImGui::SliderFloat("Longitude", &light.longitudeDegrees, -180.0f, 180.0f);
+                ImGui::SliderFloat("Hue", &light.hue, 0.0f, 1.0f);
+                ImGui::SliderFloat("Saturation", &light.saturation, 0.0f, 1.0f);
+                ImGui::SliderFloat("Luminance", &light.luminance, 0.0f, 5.0f);
+                ImGui::TreePop();
+            }
+        }
+        ImGui::TextWrapped("Controls currently update the settings model. The triangle demo shader does not use these values yet.");
+        ImGui::End();
+    }
+
+    void recordFrame(uint32_t imageIndex) {
+        const auto command = commands[imageIndex];
+        check(vkResetCommandBuffer(command, 0), "reset command buffer");
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        check(vkBeginCommandBuffer(command, &begin), "begin command buffer");
+        VkClearValue clear{};
+        clear.color = {{0.035f, 0.045f, 0.07f, 1.0f}};
+        VkRenderPassBeginInfo pass{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+        pass.renderPass = renderPass;
+        pass.framebuffer = framebuffers[imageIndex];
+        pass.renderArea = {{0, 0}, extent};
+        pass.clearValueCount = 1;
+        pass.pClearValues = &clear;
+        vkCmdBeginRenderPass(command, &pass, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        vkCmdDraw(command, 3, 1, 0, 0);
+        ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), command);
+        vkCmdEndRenderPass(command);
+        check(vkEndCommandBuffer(command), "record command buffer");
     }
 
     void createSync() {
@@ -414,6 +502,7 @@ private:
         uint32_t imageIndex;
         check(vkAcquireNextImageKHR(device, swapchain, UINT64_MAX, imageAvailable[frame], VK_NULL_HANDLE, &imageIndex), "acquire swapchain image");
         check(vkResetFences(device, 1, &inFlight[frame]), "reset frame fence");
+        recordFrame(imageIndex);
         VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.waitSemaphoreCount = 1;
@@ -437,6 +526,11 @@ private:
     void loop() {
         while (!glfwWindowShouldClose(window)) {
             glfwPollEvents();
+            ImGui_ImplVulkan_NewFrame();
+            ImGui_ImplGlfw_NewFrame();
+            ImGui::NewFrame();
+            drawSettings();
+            ImGui::Render();
             drawFrame();
         }
         vkDeviceWaitIdle(device);
@@ -445,6 +539,12 @@ private:
     void cleanup() {
         if (device != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(device);
+            if (imguiInitialized) {
+                ImGui_ImplVulkan_Shutdown();
+                ImGui_ImplGlfw_Shutdown();
+                ImGui::DestroyContext();
+                imguiInitialized = false;
+            }
             for (size_t i = 0; i < inFlight.size(); ++i) {
                 vkDestroyFence(device, inFlight[i], nullptr);
                 vkDestroySemaphore(device, renderFinished[i], nullptr);

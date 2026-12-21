@@ -9,6 +9,7 @@ A small native Vulkan application that opens a GLFW window and draws a colored t
 - Vulkan SDK / Vulkan development headers and loader
 - GLFW 3.3 or newer (with its CMake package files)
 - Slang SDK with `slangc` on `PATH`
+- Internet access on the first CMake configure to fetch Dear ImGui v1.93.1
 
 ### Linux setup
 
@@ -19,6 +20,7 @@ sudo apt install build-essential cmake ninja-build libvulkan-dev vulkan-tools li
 ```
 
 Slang is distributed separately. Download the Linux archive for your CPU architecture from the [Slang releases page](https://github.com/shader-slang/slang/releases) (for most PCs, choose the `linux-x86_64` archive), then extract it somewhere in your home directory:
+
 
 ```sh
 mkdir -p "$HOME/opt/slang"
@@ -63,3 +65,7 @@ cmake --build build
 ```
 
 The executable compiles the Slang sources in `shaders/` to SPIR-V with `slangc` as part of the build. It needs a Vulkan-capable GPU/driver and a desktop session for the window.
+
+## Settings panel
+
+The Dear ImGui panel exposes the geometry, border, ambient, stroke layer, and light values stored in `Settings/ParametersController`. The current triangle demo shader does not read those settings yet, so adjusting the panel changes the settings model but not the rendered triangle.
