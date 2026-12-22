@@ -1,6 +1,6 @@
 # Repository link and commit hash
 Repository link: https://github.com/ds24p/PainterlyRendering
-Commit hash: [...]
+Commit hash: [ebeb4e0]
 
 # Object-Space Painterly Rendering
 
