@@ -5,6 +5,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(PAINTERLY_CPU_ONLY "Build model loading without Vulkan or GLFW" OFF)
+include(CTest)
+add_subdirectory(ModelLoading)
+if(PAINTERLY_CPU_ONLY)
+    return()
+endif()
+
 find_package(Vulkan REQUIRED)
 find_package(glfw3 3.3 CONFIG REQUIRED)
 find_program(GLSLC_EXECUTABLE NAMES glslc REQUIRED)
@@ -74,6 +81,7 @@ target_compile_definitions(VkTemplateCore PRIVATE
 add_executable(VulkanPort main.cpp)
 add_dependencies(VulkanPort VulkanPortShaders)
 target_link_libraries(VulkanPort PRIVATE VkTemplateCore)
+target_link_libraries(VkTemplateCore PRIVATE PainterlyModelLoading)
 
 if(MSVC)
     target_compile_options(VulkanPort PRIVATE /W4 /permissive-)
