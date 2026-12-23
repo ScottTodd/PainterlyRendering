@@ -8,12 +8,21 @@ VulkanBuffer::VulkanBuffer(VkDevice device,
     VkDeviceSize size,
     VkBufferUsageFlags usage,
     VkMemoryPropertyFlags properties)
-    : device(device), physicalDevice(physicalDevice) {
-    createBuffer(size, usage, properties);
+    : device(device), physicalDevice(physicalDevice), capacity(size) {
+    try {
+        createBuffer(size, usage, properties);
+    } catch (...) {
+        release();
+        throw;
+    }
 }
 
 // Destructor: cleanup buffer and memory
 VulkanBuffer::~VulkanBuffer() {
+    release();
+}
+
+void VulkanBuffer::release() noexcept {
     if (buffer != VK_NULL_HANDLE) {
         vkDestroyBuffer(device, buffer, nullptr);
     }
@@ -48,7 +57,9 @@ void VulkanBuffer::createBuffer(VkDeviceSize size,
         throw std::runtime_error("Failed to allocate buffer memory!");
     }
 
-    vkBindBufferMemory(device, buffer, bufferMemory, 0);
+    if (vkBindBufferMemory(device, buffer, bufferMemory, 0) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to bind Vulkan buffer memory");
+    }
 }
 
 // Find memory type based on filter and usage
@@ -57,7 +68,7 @@ uint32_t VulkanBuffer::findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags
     vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);
 
     for (uint32_t i = 0; i < memProperties.memoryTypeCount; ++i) {
-        if ((typeFilter & (1 << i)) &&
+        if ((typeFilter & (1u << i)) &&
             (memProperties.memoryTypes[i].propertyFlags & properties) == properties) {
             return i;
         }
@@ -68,8 +79,13 @@ uint32_t VulkanBuffer::findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags
 
 // Copy data to buffer (used for uniforms, etc.)
 void VulkanBuffer::copyData(const void* srcData, VkDeviceSize size) {
-    void* dst;
-    vkMapMemory(device, bufferMemory, 0, size, 0, &dst);
+    if (!srcData || size == 0 || size > capacity) {
+        throw std::invalid_argument("Invalid Vulkan buffer upload");
+    }
+    void* dst = nullptr;
+    if (vkMapMemory(device, bufferMemory, 0, size, 0, &dst) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to map Vulkan buffer memory");
+    }
     std::memcpy(dst, srcData, static_cast<size_t>(size));
     vkUnmapMemory(device, bufferMemory);
 }

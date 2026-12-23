@@ -5,6 +5,7 @@
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_vulkan.h>
 #include <imgui.h>
+#include <algorithm>
 #include <stdexcept>
 #include <iostream>
 #include <glm/gtc/matrix_transform.hpp>
@@ -16,16 +17,22 @@ struct MVP {
 };
 
 VulkanContext::VulkanContext(uint32_t w, uint32_t h, const char* t,
-    std::optional<std::string> preferredDeviceName)
+    std::optional<std::string> preferredDeviceName, const MeshData* startupMesh)
     : width(w), height(h), title(t) {
-    init(preferredDeviceName);
+    try {
+        init(preferredDeviceName, startupMesh);
+    } catch (...) {
+        cleanup();
+        throw;
+    }
 }
 
 VulkanContext::~VulkanContext() {
     cleanup();
 }
 
-void VulkanContext::init(const std::optional<std::string>& preferredDeviceName) {
+void VulkanContext::init(const std::optional<std::string>& preferredDeviceName,
+                         const MeshData* startupMesh) {
     LOG_INFO("Initializing Vulkan Context...");
 
     vulkanWindow = new VulkanWindow(width, height, title);
@@ -37,6 +44,27 @@ void VulkanContext::init(const std::optional<std::string>& preferredDeviceName) 
     vulkanWindow->createAndGetSurface(instance->getInstance());
 
     device = new VulkanDevice(instance->getInstance(), vulkanWindow->getSurface(), preferredDeviceName);
+    if (startupMesh) {
+        mesh = std::make_unique<Mesh>(device->getDevice(), device->getPhysicalDevice(),
+            startupMesh->vertices, startupMesh->indices, startupMesh->hasUVs);
+        glm::dvec3 minimum(startupMesh->vertices.front().position);
+        glm::dvec3 maximum = minimum;
+        for (const auto& vertex : startupMesh->vertices) {
+            minimum = glm::min(minimum, glm::dvec3(vertex.position));
+            maximum = glm::max(maximum, glm::dvec3(vertex.position));
+        }
+        const glm::dvec3 center = (minimum + maximum) * 0.5;
+        const double radius = glm::length(maximum - center);
+        const double scale = 0.9 / std::max(radius, 1e-6);
+        const auto framing = glm::translate(glm::dmat4(1.0), -center * scale);
+        previewTransform = glm::mat4(glm::scale(framing, glm::dvec3(scale)));
+    } else {
+        mesh = std::make_unique<CubeMesh>(device->getDevice(), device->getPhysicalDevice());
+    }
+    std::cout << "Uploaded " << mesh->getVertexCount() << " vertices and "
+              << mesh->getIndexCount() << " indices (UVs "
+              << (mesh->hasUVs() ? "present" : "absent") << ").\n";
+
     VkPhysicalDeviceProperties physicalDeviceProperties{};
     vkGetPhysicalDeviceProperties(device->getPhysicalDevice(), &physicalDeviceProperties);
     deviceName = physicalDeviceProperties.deviceName;
@@ -76,7 +104,10 @@ void VulkanContext::init(const std::optional<std::string>& preferredDeviceName) 
     poolInfo.pPoolSizes = &poolSize;
     poolInfo.maxSets = MAX_FRAMES_IN_FLIGHT;
 
-    VK_CHECK(vkCreateDescriptorPool(device->getDevice(), &poolInfo, nullptr, &descriptorPool));
+    if (vkCreateDescriptorPool(device->getDevice(), &poolInfo, nullptr, &descriptorPool) != VK_SUCCESS) {
+        descriptorPool = VK_NULL_HANDLE;
+        throw std::runtime_error("Failed to create descriptor pool");
+    }
 
     // Create Descriptor Sets
     std::vector<VkDescriptorSetLayout> layouts(MAX_FRAMES_IN_FLIGHT, pipeline->getDescriptorSetLayout());
@@ -88,7 +119,9 @@ void VulkanContext::init(const std::optional<std::string>& preferredDeviceName) 
     allocInfo.pSetLayouts = layouts.data();
 
     descriptorSets.resize(MAX_FRAMES_IN_FLIGHT);
-    VK_CHECK(vkAllocateDescriptorSets(device->getDevice(), &allocInfo, descriptorSets.data()));
+    if (vkAllocateDescriptorSets(device->getDevice(), &allocInfo, descriptorSets.data()) != VK_SUCCESS) {
+        throw std::runtime_error("Failed to allocate descriptor sets");
+    }
 
     for (size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i) {
         VkDescriptorBufferInfo bufferInfo{};
@@ -117,11 +150,16 @@ void VulkanContext::init(const std::optional<std::string>& preferredDeviceName) 
         pipeline->get()
     );
 
-    sync = new VulkanSync(device->getDevice(), MAX_FRAMES_IN_FLIGHT);
-    initImGui();
+    sync = new VulkanSync(device->getDevice(), MAX_FRAMES_IN_FLIGHT,
+        swapchain->getImageViews().size());
     camera = new Camera(45.0f, width / (float)height, 0.1f, 100.0f);
+    if (startupMesh) {
+        // Make room for the settings panel on the left in OBJ previews.
+        camera->setPosition({-0.45f, 0.0f, 3.0f});
+        camera->setTarget({-0.45f, 0.0f, 0.0f});
+    }
     timer = new Timer();
-    mesh = new CubeMesh(device->getDevice(), device->getPhysicalDevice());
+    initImGui();
 
     LOG_INFO("Vulkan Context Initialized.");
 }
@@ -138,14 +176,6 @@ void VulkanContext::run() {
         drawFrame();
     }
 
-    vkDeviceWaitIdle(device->getDevice());
-
-    if (imguiInitialized) {
-        ImGui_ImplVulkan_Shutdown();
-        ImGui_ImplGlfw_Shutdown();
-        ImGui::DestroyContext();
-        imguiInitialized = false;
-    }
 }
 
 void VulkanContext::initImGui() {
@@ -153,6 +183,7 @@ void VulkanContext::initImGui() {
     ImGui::CreateContext();
     ImGui::StyleColorsDark();
     if (!ImGui_ImplGlfw_InitForVulkan(window, true)) {
+        ImGui::DestroyContext();
         throw std::runtime_error("Failed to initialize ImGui GLFW backend");
     }
 
@@ -170,6 +201,8 @@ void VulkanContext::initImGui() {
     info.PipelineInfoMain.Subpass = 0;
     info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
     if (!ImGui_ImplVulkan_Init(&info)) {
+        ImGui_ImplGlfw_Shutdown();
+        ImGui::DestroyContext();
         throw std::runtime_error("Failed to initialize ImGui Vulkan backend");
     }
     imguiInitialized = true;
@@ -250,20 +283,24 @@ void VulkanContext::drawFrame() {
         return;
     }
 
-    sync->resetFence(frameIndex);
+    if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
+        throw std::runtime_error("Failed to acquire swapchain image: " + std::to_string(result));
+    }
+    sync->waitForImage(imageIndex);
     float elapsedTime = timer->getTimeSinceStart();
     float angle = glm::radians(elapsedTime * 45.0f); // 45 degrees/sec
 
     // Update uniform buffer (MVP)
     MVP mvp{};
-    mvp.model = glm::rotate(glm::mat4(1.0f), angle, glm::vec3(0.0f, 1.0f, 0.0f));
+    mvp.model = glm::rotate(glm::mat4(1.0f), angle, glm::vec3(0.0f, 1.0f, 0.0f))
+        * previewTransform;
     mvp.view = camera->getViewMatrix();
     mvp.proj = camera->getProjectionMatrix();
     uniformBuffers[frameIndex]->copyData(&mvp, sizeof(MVP));
 
     command->recordCommandBuffer(
         imageIndex,
-        mesh,
+        mesh.get(),
         camera,
         pipeline->getLayout(),
         descriptorSets[frameIndex]
@@ -282,11 +319,16 @@ void VulkanContext::drawFrame() {
     submitInfo.commandBufferCount = 1;
     submitInfo.pCommandBuffers = &cmd;
 
-    VkSemaphore signalSemaphores[] = { sync->getRenderFinishedSemaphore(frameIndex) };
+    VkSemaphore signalSemaphores[] = { sync->getRenderFinishedSemaphore(imageIndex) };
     submitInfo.signalSemaphoreCount = 1;
     submitInfo.pSignalSemaphores = signalSemaphores;
 
-    VK_CHECK(vkQueueSubmit(device->getGraphicsQueue(), 1, &submitInfo, sync->getInFlightFence(frameIndex)));
+    sync->resetFence(frameIndex);
+    result = vkQueueSubmit(device->getGraphicsQueue(), 1, &submitInfo, sync->getInFlightFence(frameIndex));
+    if (result != VK_SUCCESS) {
+        throw std::runtime_error("Failed to submit indexed draw: " + std::to_string(result));
+    }
+    sync->trackImageSubmission(imageIndex, frameIndex);
 
     VkPresentInfoKHR presentInfo{};
     presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -300,6 +342,8 @@ void VulkanContext::drawFrame() {
     result = vkQueuePresentKHR(device->getPresentQueue(), &presentInfo);
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
         LOG_WARN("Swapchain suboptimal or outdated — recreate needed");
+    } else if (result != VK_SUCCESS) {
+        throw std::runtime_error("Failed to present swapchain image: " + std::to_string(result));
     }
 
     currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
@@ -308,19 +352,23 @@ void VulkanContext::drawFrame() {
 void VulkanContext::cleanup() {
     LOG_INFO("Cleaning up...");
 
-    vkDeviceWaitIdle(device->getDevice());
+    if (device) vkDeviceWaitIdle(device->getDevice());
 
+    if (imguiInitialized) {
+        ImGui_ImplVulkan_Shutdown();
+        ImGui_ImplGlfw_Shutdown();
+        ImGui::DestroyContext();
+    }
+    delete command;
+    mesh.reset();
+    if (descriptorPool) vkDestroyDescriptorPool(device->getDevice(), descriptorPool, nullptr);
     for (auto buf : uniformBuffers) {
         delete buf;
     }
 
-    vkDestroyDescriptorPool(device->getDevice(), descriptorPool, nullptr);
-
-    delete mesh;
     delete camera;
     delete timer;
     delete sync;
-    delete command;
     delete pipeline;
     delete framebuffer;
     delete renderPass;
@@ -329,10 +377,11 @@ void VulkanContext::cleanup() {
     
 
     // 🔽 Manually destroy surface if not handled in VulkanWindow
-    vkDestroySurfaceKHR(instance->getInstance(), vulkanWindow->getSurface(), nullptr);
+    if (instance && vulkanWindow->getSurface()) {
+        vkDestroySurfaceKHR(instance->getInstance(), vulkanWindow->getSurface(), nullptr);
+    }
 
     delete vulkanWindow;
     delete instance;
 
-    glfwTerminate();
 }

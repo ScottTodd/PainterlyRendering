@@ -1,5 +1,11 @@
 ﻿#include "Mesh.hpp"
-#include <cstring>
+#include <algorithm>
+#include <cstddef>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
+
+static_assert(std::is_standard_layout_v<Vertex>);
 
 // Vertex input binding for Vulkan pipeline
 VkVertexInputBindingDescription Vertex::getBindingDescription() {
@@ -12,19 +18,12 @@ VkVertexInputBindingDescription Vertex::getBindingDescription() {
 
 // Describe layout of Vertex attributes (e.g., position)
 std::vector<VkVertexInputAttributeDescription> Vertex::getAttributeDescriptions() {
-    std::vector<VkVertexInputAttributeDescription> attrs(2); // ← change to 2
-
-    attrs[0].binding = 0;
-    attrs[0].location = 0;
-    attrs[0].format = VK_FORMAT_R32G32B32_SFLOAT;
-    attrs[0].offset = offsetof(Vertex, position);
-
-    attrs[1].binding = 0;
-    attrs[1].location = 1;
-    attrs[1].format = VK_FORMAT_R32G32B32_SFLOAT;
-    attrs[1].offset = offsetof(Vertex, color); // ← make sure Vertex has `color`
-
-    return attrs;
+    return {
+        {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position)},
+        {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, color)},
+        {2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, normal)},
+        {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Vertex, uv)},
+    };
 }
 
 
@@ -32,11 +31,18 @@ std::vector<VkVertexInputAttributeDescription> Vertex::getAttributeDescriptions(
 Mesh::Mesh(VkDevice device,
     VkPhysicalDevice physicalDevice,
     const std::vector<Vertex>& vertices,
-    const std::vector<uint32_t>& indices)
-    : device(device), indexCount(static_cast<uint32_t>(indices.size())) {
+    const std::vector<uint32_t>& indices, bool hasUVs)
+    : vertexCount(vertices.size()), uvPresent(hasUVs) {
+    if (vertices.empty() || indices.empty() || indices.size() % 3 != 0 ||
+        indices.size() > std::numeric_limits<uint32_t>::max() ||
+        std::any_of(indices.begin(), indices.end(),
+            [&](uint32_t index) { return index >= vertices.size(); })) {
+        throw std::invalid_argument("Invalid indexed triangle mesh");
+    }
+    indexCount = static_cast<uint32_t>(indices.size());
 
-    VkDeviceSize vertexSize = sizeof(vertices[0]) * vertices.size();
-    vertexBuffer = new VulkanBuffer(
+    VkDeviceSize vertexSize = sizeof(Vertex) * vertices.size();
+    vertexBuffer = std::make_unique<VulkanBuffer>(
         device, physicalDevice,
         vertexSize,
         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
@@ -44,20 +50,14 @@ Mesh::Mesh(VkDevice device,
     );
     vertexBuffer->copyData(vertices.data(), vertexSize);
 
-    VkDeviceSize indexSize = sizeof(indices[0]) * indices.size();
-    indexBuffer = new VulkanBuffer(
+    VkDeviceSize indexSize = sizeof(uint32_t) * indices.size();
+    indexBuffer = std::make_unique<VulkanBuffer>(
         device, physicalDevice,
         indexSize,
         VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
     );
     indexBuffer->copyData(indices.data(), indexSize);
-}
-
-// Destructor
-Mesh::~Mesh() {
-    delete vertexBuffer;
-    delete indexBuffer;
 }
 
 // Bind vertex and index buffers for drawing

@@ -1,6 +1,6 @@
 # Vulkan setup and rendering guide
 
-This guide describes the current `VulkanPort` implementation: a 1280×720 GLFW window, a rotating colored cube, and an ImGui settings panel. The Vulkan classes are in `External/VkTemplate`; the settings model is in `Settings`.
+The Vulkan application opens a 1280×720 GLFW window with an ImGui settings panel. It previews a rotating colored cube by default or loads a triangle OBJ at startup. The Vulkan classes are in `External/VkTemplate` and the settings model is in `Settings`.
 
 ## Project layout
 
@@ -17,7 +17,7 @@ This guide describes the current `VulkanPort` implementation: a 1280×720 GLFW w
 
 ## Build dependencies
 
-CMake requires Vulkan, GLFW, and `glslc` from the Vulkan SDK. It uses installed GLM when available; otherwise it fetches GLM 1.0.3. It fetches Dear ImGui v1.93.1 and builds its GLFW and Vulkan backends.
+CMake requires Vulkan, GLFW, and `glslc` from the Vulkan SDK. It uses installed GLM when available and fetches GLM 1.0.3 otherwise. It fetches Dear ImGui v1.93.1 and builds its GLFW and Vulkan backends. The OBJ loader uses the pinned [TinyObjLoader dependency](ModelLoading/README.md).
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -25,7 +25,33 @@ cmake --build build
 ./build/VulkanPort
 ```
 
-The first configure needs network access if GLM is not installed or if the ImGui source has not already been fetched.
+The first configure needs network access for dependencies without an installed package or a local source override.
+
+## Windows startup previews
+
+From the repository root, with the Vulkan SDK, Visual Studio C++ tools, and GLFW available, configure and build in Release. This example uses the repository-local GLFW install documented in the root [README](../README.md).
+
+```powershell
+cmake -S VulkanPort -B VulkanPort/build/gpu-model-preview -A x64 "-DCMAKE_PREFIX_PATH=$PWD/VulkanPort/build/deps/glfw-install"
+cmake --build VulkanPort/build/gpu-model-preview --config Release
+ctest --test-dir VulkanPort/build/gpu-model-preview -C Release --output-on-failure
+```
+
+If configuring offline, append `-DFETCHCONTENT_SOURCE_DIR_TINYOBJLOADER:PATH=<path>`, `-DFETCHCONTENT_SOURCE_DIR_GLM:PATH=<path>`, and `-DFETCHCONTENT_SOURCE_DIR_IMGUI:PATH=<path>` for the dependencies provided from local source. Use the versions pinned in CMake. The [CPU loader guide](ModelLoading/README.md) shows how to verify the TinyObjLoader checkout.
+
+Close each window before launching the next preview. To enable the SDK validation layer for these launches, first confirm that `vulkaninfo --summary` lists `VK_LAYER_KHRONOS_validation`.
+
+```powershell
+$env:VK_INSTANCE_LAYERS = 'VK_LAYER_KHRONOS_validation'
+$preview = '.\VulkanPort\build\gpu-model-preview\Release\VulkanPort.exe'
+& $preview
+& $preview --model '.\VulkanPort\models\sphere.obj'
+& $preview --model '.\VulkanPort\models\bunny.obj'
+& $preview --model '.\VulkanPort\models\android.obj'
+Remove-Item Env:VK_INSTANCE_LAYERS
+```
+
+`--model` takes an OBJ path relative to the launch directory or an absolute path. OBJ startup logs report source positions, unified vertices, triangles, indices, and uploaded counts. Android should report UVs absent. The preview uses a constant vertex color and a bounds-based model matrix to fit the object while preserving its uploaded coordinates. The OBJ preview camera is offset horizontally to leave room for the settings panel. The Geometry combo remains disconnected from mesh selection.
 
 ## Startup sequence
 
@@ -38,7 +64,7 @@ The first configure needs network access if GLM is not installed or if the ImGui
 5. **Graphics pipeline.** `VulkanPipeline` loads `vert.spv` and `frag.spv`, creates shader modules, defines vertex input and rasterization state, and creates the pipeline layout and graphics pipeline.
 6. **Uniform buffers and descriptors.** Two uniform buffers are allocated, one for each frame in flight. Descriptor sets connect each buffer to the vertex shader's uniform block at set 0, binding 0.
 7. **Commands, synchronization, and UI.** `VulkanCommand` allocates one command buffer per swapchain image. `VulkanSync` creates per-frame semaphores and fences. ImGui is initialized with the same device, graphics queue, and render pass.
-8. **Scene state.** The camera, timer, and `CubeMesh` are created. The mesh uploads its vertex and index data to Vulkan buffers.
+8. **Scene state.** The camera and timer are created before entering the frame loop. Mesh upload happens after logical device creation, using either the cube or the selected OBJ's CPU vertices and indices.
 
 The creation order matters because Vulkan objects refer to objects created earlier. Cleanup follows the reverse dependency order after waiting for the device to finish its work.
 
@@ -46,7 +72,7 @@ The creation order matters because Vulkan objects refer to objects created earli
 
 The pipeline is the fixed configuration Vulkan uses when drawing. Here it contains:
 
-- **Vertex input:** each `Vertex` has a 3D position and RGB color. `Mesh` describes their formats and offsets to the pipeline.
+- **Vertex input:** each `Vertex` holds a 3D position, RGB color, normal, and UV. Offsets and stride come from `offsetof` and `sizeof`. With the default GLM build, the layout is 44 bytes. The preview pipeline binds locations 0 and 1, which are the inputs consumed by the existing shader.
 - **Input assembly:** indices are interpreted as independent triangles.
 - **Viewport and scissor:** map clip-space output to the swapchain extent and limit drawing to the window.
 - **Rasterization:** fills triangles and culls back-facing ones. `CubeMesh` uses counter-clockwise face indices. `Camera::getProjectionMatrix()` flips projection Y for Vulkan, and the pipeline uses `VK_FRONT_FACE_COUNTER_CLOCKWISE` to match the resulting framebuffer winding.
@@ -59,7 +85,7 @@ The vertex shader applies the model, view, and projection transforms:
 clip position = projection × view × model × vertex position
 ```
 
-`model` rotates the cube around the Y axis. `view` comes from the camera. `projection` is a perspective projection. The vertex shader passes the vertex color to the fragment shader, which writes it to the color attachment.
+`model` rotates the geometry around the Y axis and includes the OBJ preview framing transform when applicable. `view` comes from the camera. `projection` is a perspective projection. The vertex shader passes the vertex color to the fragment shader, which writes it to the color attachment.
 
 ## One frame
 
@@ -84,7 +110,7 @@ sequenceDiagram
 
 The loop uses two frames in flight so CPU work for a later frame can overlap GPU work for an earlier one. The fence prevents the CPU from reusing per-frame resources before that frame finishes. The image-available semaphore prevents rendering before the swapchain image is ready; the render-finished semaphore prevents presentation before drawing is complete.
 
-The command buffer is selected by acquired swapchain image, while the uniform buffer and synchronization objects are selected by current frame. These indices serve different purposes.
+The command buffer and render-finished semaphore are selected by acquired swapchain image. Before re-recording a command buffer, the CPU waits for the fence associated with its last submission. Uniform buffers, acquire semaphores, and submission fences are selected by frame slot.
 
 ## Main Vulkan concepts in this project
 
@@ -123,7 +149,7 @@ At present, `VulkanContext` owns the settings instance and calls the ImGui panel
 
 ## Current limits
 
-- The render pass has no depth attachment or depth test. Back-face culling works for the convex cube, but more complex or intersecting geometry needs depth buffering.
+- The render pass has no depth attachment or depth test. Overlapping front-facing triangles can draw over nearer surfaces in submission order, especially on concave models. Single-sided models such as the quad can disappear during the back-facing part of a rotation. The constant preview color shows silhouettes with limited interior shape detail.
 - The window can be resized, but the swapchain, framebuffers, and pipeline are not recreated after a resize or out-of-date swapchain.
-- Vulkan validation is disabled because the validation layer is not guaranteed to be installed. Enabling it requires `VK_LAYER_KHRONOS_validation` on the system.
+- Vulkan validation is opt-in. The Windows preview commands show how to enable the installed `VK_LAYER_KHRONOS_validation` for the launch.
 - ImGui's settings panel is fixed at 500×680 pixels and placed near the upper-left corner.

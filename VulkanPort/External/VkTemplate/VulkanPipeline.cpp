@@ -90,6 +90,9 @@ void VulkanPipeline::createGraphicsPipeline(VkExtent2D extent,
     // === Vertex Input ===
     auto bindingDescription = Vertex::getBindingDescription();
     auto attributeDescriptions = Vertex::getAttributeDescriptions();
+    // The preview shader reads only position and color. The buffer stride
+    // still includes the normal and UV fields.
+    attributeDescriptions.resize(2);
 
     VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
     vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;

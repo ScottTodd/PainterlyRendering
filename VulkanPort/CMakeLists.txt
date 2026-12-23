@@ -80,8 +80,7 @@ target_compile_definitions(VkTemplateCore PRIVATE
 
 add_executable(VulkanPort main.cpp)
 add_dependencies(VulkanPort VulkanPortShaders)
-target_link_libraries(VulkanPort PRIVATE VkTemplateCore)
-target_link_libraries(VkTemplateCore PRIVATE PainterlyModelLoading)
+target_link_libraries(VulkanPort PRIVATE VkTemplateCore PainterlyModelLoading)
 
 if(MSVC)
     target_compile_options(VulkanPort PRIVATE /W4 /permissive-)

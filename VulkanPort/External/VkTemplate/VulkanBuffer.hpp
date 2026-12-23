@@ -11,6 +11,8 @@ public:
         VkMemoryPropertyFlags properties);
 
     ~VulkanBuffer();
+    VulkanBuffer(const VulkanBuffer&) = delete;
+    VulkanBuffer& operator=(const VulkanBuffer&) = delete;
 
     VkBuffer getBuffer() const { return buffer; }
     VkDeviceMemory getMemory() const { return bufferMemory; }
@@ -23,7 +25,9 @@ private:
     VkPhysicalDevice physicalDevice;
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory bufferMemory = VK_NULL_HANDLE;
+    VkDeviceSize capacity;
 
+    void release() noexcept;
     void createBuffer(VkDeviceSize size,
         VkBufferUsageFlags usage,
         VkMemoryPropertyFlags properties);
