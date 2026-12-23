@@ -1,8 +1,9 @@
 # Original WebGL model exports
 
 These eight OBJ files are generated from `assets/model/` for the Vulkan port.
-They live beside the Vulkan application so a later loader can package them as
-runtime assets while the WebGL renderer continues to read the original JSON.
+The WebGL renderer continues to read the original JSON. The Vulkan app can
+load any of these OBJ files at startup. CMake copies Sphere, Bunny, Teapot, and
+Quad into the build directory for the Geometry dropdown.
 
 From the repository root, with the existing npm dependencies available, run:
 

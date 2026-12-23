@@ -9,8 +9,8 @@ The Vulkan application opens a 1280×720 GLFW window with an ImGui settings pane
 - `External/VkTemplate/VulkanInstance.*`, `VulkanDevice.*`, and `VulkanWindow.*` create the Vulkan instance, GPU device, and GLFW window/surface.
 - `External/VkTemplate/VulkanSwapChain.*`, `VulkanFrameBuffer.*`, and `VulkanRenderPass.*` manage the images that are drawn to and presented.
 - `External/VkTemplate/VulkanPipeline.*` builds the graphics pipeline from the compiled shaders.
-- `External/VkTemplate/VulkanCommand.*` records the cube and ImGui draw commands.
-- `External/VkTemplate/CubeMesh.*` and `Mesh.*` provide the cube's vertices, indices, and GPU buffers.
+- `External/VkTemplate/VulkanCommand.*` records mesh and ImGui draw commands.
+- `External/VkTemplate/ObjPreview.*` adapts [CPU model data](ModelLoading/README.md) to `MeshData`. `CubeMesh.*` supplies the procedural regression fixture.
 - `External/VkTemplate/Camera.*` and `Timer.*` provide the view/projection matrices and animation time.
 - `Settings/ParametersController.*` stores the painterly settings edited by the ImGui panel.
 - `vertex.vert` and `fragment.frag` are GLSL shader sources. CMake compiles them to SPIR-V in the build directory.
@@ -19,10 +19,12 @@ The Vulkan application opens a 1280×720 GLFW window with an ImGui settings pane
 
 CMake requires Vulkan, GLFW, and `glslc` from the Vulkan SDK. It uses installed GLM when available and fetches GLM 1.0.3 otherwise. It fetches Dear ImGui v1.93.1 and builds its GLFW and Vulkan backends. The OBJ loader uses the pinned [TinyObjLoader dependency](ModelLoading/README.md).
 
+For a single-config generator on Linux, run from the repository root with the development dependencies available:
+
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-./build/VulkanPort
+cmake -S VulkanPort -B VulkanPort/build -DCMAKE_BUILD_TYPE=Release
+cmake --build VulkanPort/build
+./VulkanPort/build/VulkanPort
 ```
 
 The first configure needs network access for dependencies without an installed package or a local source override.
@@ -37,21 +39,40 @@ cmake --build VulkanPort/build/gpu-model-preview --config Release
 ctest --test-dir VulkanPort/build/gpu-model-preview -C Release --output-on-failure
 ```
 
-If configuring offline, append `-DFETCHCONTENT_SOURCE_DIR_TINYOBJLOADER:PATH=<path>`, `-DFETCHCONTENT_SOURCE_DIR_GLM:PATH=<path>`, and `-DFETCHCONTENT_SOURCE_DIR_IMGUI:PATH=<path>` for the dependencies provided from local source. Use the versions pinned in CMake. The [CPU loader guide](ModelLoading/README.md) shows how to verify the TinyObjLoader checkout.
+If SDK discovery fails, set `VULKAN_SDK` to the SDK installation. If CMake cannot find the shader compiler, pass `-DGLSLC_EXECUTABLE:FILEPATH=<full-path-to-glslc.exe>` when configuring.
+
+### Offline build
+
+Prepare local copies of TinyObjLoader `v2.0.0rc13`, GLM `1.0.3`, and Dear ImGui `v1.93.1` on a connected machine if needed. The [CPU loader guide](ModelLoading/README.md) gives the TinyObjLoader clone command and exact commit check. With those source directories and the installed GLFW package under `VulkanPort/build/deps`, use the following commands. Adjust the paths to match where you keep the copies.
+
+```powershell
+$deps = (Resolve-Path .\VulkanPort\build\deps).Path
+cmake -S VulkanPort -B VulkanPort/build/gpu-model-preview -A x64 `
+    "-DCMAKE_PREFIX_PATH=$deps/glfw-install" `
+    "-DFETCHCONTENT_SOURCE_DIR_TINYOBJLOADER:PATH=$deps/tinyobjloader-src" `
+    "-DFETCHCONTENT_SOURCE_DIR_GLM:PATH=$deps/glm-src" `
+    "-DFETCHCONTENT_SOURCE_DIR_IMGUI:PATH=$deps/imgui-src"
+cmake --build VulkanPort/build/gpu-model-preview --config Release
+ctest --test-dir VulkanPort/build/gpu-model-preview -C Release --output-on-failure
+```
+
+### Launch
 
 Close each window before launching the next preview. To enable the SDK validation layer for these launches, first confirm that `vulkaninfo --summary` lists `VK_LAYER_KHRONOS_validation`.
 
 ```powershell
-$env:VK_INSTANCE_LAYERS = 'VK_LAYER_KHRONOS_validation'
 $preview = '.\VulkanPort\build\gpu-model-preview\Release\VulkanPort.exe'
+$env:VK_INSTANCE_LAYERS = 'VK_LAYER_KHRONOS_validation'
 & $preview
-& $preview --model '.\VulkanPort\models\sphere.obj'
-& $preview --model '.\VulkanPort\models\bunny.obj'
-& $preview --model '.\VulkanPort\models\android.obj'
+foreach ($name in 'android','bunny','lamp','pool','quad','sphere','teapot','watertower') {
+    & $preview --model ".\VulkanPort\models\$name.obj"
+}
 Remove-Item Env:VK_INSTANCE_LAYERS
 ```
 
 `--model` takes an OBJ path relative to the launch directory or an absolute path. OBJ startup logs report source positions, unified vertices, triangles, indices, and uploaded counts. Android should report UVs absent. The preview uses a constant vertex color and a bounds-based model matrix to fit the object while preserving its uploaded coordinates. The OBJ preview camera is offset horizontally to leave room for the settings panel.
+
+To try another model, use `--model` with an OBJ in the [supported triangle format](ModelLoading/README.md#input-and-output). Use an absolute OBJ path when launching from the build directory. Adding another bundled dropdown entry requires updating the model list in CMake and `VulkanContext::drawSettings()` together. The dropdown resolves its built-in models from the configured build directory regardless of launch directory. A relocated build needs a new configure because the bundled-model and shader paths are configure-time absolute paths.
 
 ## Verify runtime switching on Windows
 
@@ -84,25 +105,33 @@ The renderer handles a selection between the UI frame and the next graphics subm
 
 1. **Window and surface.** `VulkanWindow` starts GLFW and creates the 1280×720 window. `VulkanInstance` creates a `VkInstance`; GLFW then creates a `VkSurfaceKHR` for that window.
 2. **Device and queues.** `VulkanDevice` selects a physical GPU that supports graphics and presentation, creates a logical device, and obtains graphics and present queues. By default it prefers a suitable NVIDIA GPU, falling back to the first suitable GPU if NVIDIA is unavailable. `VulkanContext` can optionally receive an exact preferred device name as its fourth constructor argument; if that name is missing or unsuitable, startup reports an error instead of silently choosing another GPU.
-3. **Swapchain.** `VulkanSwapchain` chooses a supported surface format and present mode, creates swapchain images, and makes an image view for each image. These images are the rotating set of render targets shown by the window.
+3. **Mesh and swapchain.** `Mesh` uploads the cube or OBJ data after logical device creation. `VulkanSwapchain` chooses a surface format and present mode, creates swapchain images, and makes an image view for each image.
 4. **Render pass and framebuffers.** The render pass describes the color attachment and its clear/present layouts. A framebuffer binds each swapchain image view to that render pass.
 5. **Graphics pipeline.** `VulkanPipeline` loads `vert.spv` and `frag.spv`, creates shader modules, defines vertex input and rasterization state, and creates the pipeline layout and graphics pipeline.
 6. **Uniform buffers and descriptors.** Two uniform buffers are allocated, one for each frame in flight. Descriptor sets connect each buffer to the vertex shader's uniform block at set 0, binding 0.
-7. **Commands, synchronization, and UI.** `VulkanCommand` allocates one command buffer per swapchain image. `VulkanSync` creates per-frame semaphores and fences. ImGui is initialized with the same device, graphics queue, and render pass.
-8. **Scene state.** The camera and timer are created before entering the frame loop. Mesh upload happens after logical device creation, using either the cube or the selected OBJ's CPU vertices and indices.
+7. **Commands, synchronization, and UI.** `VulkanCommand` allocates one command buffer per swapchain image. `VulkanSync` creates per-frame acquire semaphores and fences and per-image render-finished semaphores. The camera, timer, and ImGui are initialized before the frame loop starts.
 
-The creation order matters because Vulkan objects refer to objects created earlier. Cleanup follows the reverse dependency order after waiting for the device to finish its work.
+`Mesh` owns the vertex and uint32 index buffers through `std::unique_ptr`. Each `VulkanBuffer` owns its Vulkan buffer and host-visible, coherent allocation. Upload uses map, copy, and unmap. If construction or upload fails, the candidate releases the buffers and allocations it acquired. At shutdown the context waits for the device, releases command buffers and mesh buffers, then tears down the device.
 
 ## What the graphics pipeline does
 
 The pipeline is the fixed configuration Vulkan uses when drawing. Here it contains:
 
-- **Vertex input:** each `Vertex` holds a 3D position, RGB color, normal, and UV. Offsets and stride come from `offsetof` and `sizeof`. With the default GLM build, the layout is 44 bytes. The preview pipeline binds locations 0 and 1, which are the inputs consumed by the existing shader.
+- **Vertex input:** each `Vertex` holds a 3D position, RGB color, normal, and UV. The preview pipeline binds only the inputs consumed by its shader, at locations 0 and 1.
 - **Input assembly:** indices are interpreted as independent triangles.
 - **Viewport and scissor:** map clip-space output to the swapchain extent and limit drawing to the window.
 - **Rasterization:** fills triangles and culls back-facing ones. `CubeMesh` uses counter-clockwise face indices. `Camera::getProjectionMatrix()` flips projection Y for Vulkan, and the pipeline uses `VK_FRONT_FACE_COUNTER_CLOCKWISE` to match the resulting framebuffer winding.
 - **Multisampling and color blending:** currently one sample and opaque output.
 - **Pipeline layout:** describes the descriptor set layout used for the MVP uniform buffer.
+
+Binding 0 has a 44-byte per-vertex stride with the default GLM build. The implementation uses `offsetof` and `sizeof` to derive offsets and stride.
+
+| Location | Attribute | Vulkan format | Default byte offset |
+|---:|---|---|---:|
+| 0 | Position | `VK_FORMAT_R32G32B32_SFLOAT` | 0 |
+| 1 | RGB color | `VK_FORMAT_R32G32B32_SFLOAT` | 12 |
+| 2 | Normal | `VK_FORMAT_R32G32B32_SFLOAT` | 24 |
+| 3 | UV | `VK_FORMAT_R32G32_SFLOAT` | 36 |
 
 The vertex shader applies the model, view, and projection transforms:
 

@@ -1,11 +1,8 @@
-# Repository link and commit hash
-Repository link: https://github.com/ds24p/PainterlyRendering
-Commit hash: [ebeb4e0]
-
 # Object-Space Painterly Rendering
 
-The original CoffeeScript/WebGL renderer runs alongside an initial C++20/Vulkan
-foundation. Vulkan currently renders a coloured triangle, not the painterly scene.
+The original CoffeeScript/WebGL renderer runs alongside a C++20/Vulkan geometry
+preview. The Vulkan app displays a rotating cube, loads OBJ models at startup,
+and switches four bundled models through ImGui.
 
 See [SPEC.md](SPEC.md) for project acceptance criteria, [M1.md](M1.md) for the
 milestone summary, [agent setup](docs/agent-setup.md) for security and evidence,
@@ -28,9 +25,8 @@ cd PainterlyRendering
 
 For Vulkan on Windows, install Visual Studio C++ desktop build tools, CMake 3.20+,
 the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home), and a Vulkan-capable GPU/driver.
-The tested SDK 1.4.370.0 includes Slang. Open a new terminal and check
-`slangc -version`; otherwise install [Slang](https://github.com/shader-slang/slang/releases)
-and add its executable directory to PATH.
+The Vulkan preview uses `glslc` from the SDK to compile its GLSL shaders.
+Open a new terminal and check that `glslc --version` runs.
 
 ### 2. Build and run WebGL
 
@@ -54,16 +50,13 @@ source-build route installs it inside the ignored build directory:
 git clone --branch 3.5.1 --depth 1 https://github.com/glfw/glfw.git VulkanPort/build/deps/glfw-src
 cmake -S VulkanPort/build/deps/glfw-src -B VulkanPort/build/deps/glfw-build -A x64 -DGLFW_BUILD_DOCS=OFF -DGLFW_BUILD_TESTS=OFF -DGLFW_BUILD_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX:PATH="$PWD/VulkanPort/build/deps/glfw-install"
 cmake --build VulkanPort/build/deps/glfw-build --config Release --target install
-cmake -S VulkanPort -B VulkanPort/build -A x64 -DCMAKE_PREFIX_PATH:PATH="$PWD/VulkanPort/build/deps/glfw-install"
-cmake --build VulkanPort/build --config Release
-& ./VulkanPort/build/Release/VulkanPort.exe
 ```
 
-Set `$env:VULKAN_SDK` to the SDK installation if discovery fails. If necessary,
-add `-DSLANGC_EXECUTABLE:FILEPATH=<full-path-to-slangc.exe>` to the Vulkan configure
-command. Expect a coloured triangle in a native window. Offscreen PNG rendering
-and WebGL–Vulkan equivalence remain unimplemented.
-See [VulkanPort/README.md](VulkanPort/README.md) for Linux instructions.
+Use the [Vulkan guide](VulkanPort/VULKAN_GUIDE.md) for online and offline
+configuration, launch commands, and regression tests. Use the
+[CPU model loader guide](VulkanPort/ModelLoading/README.md) to build the model
+tests without Vulkan. The [model-loading handover](docs/model-loading-handover.md)
+records final regression results and the remaining work for painterly rendering.
 
 ### 4. Review the hook and start Codex
 

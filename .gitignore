@@ -9,6 +9,7 @@ public
 *.blg
 .DS_Store
 VulkanPort/build/
+/imgui.ini
 # Private agent evidence, raw transcripts and generated audit logs.
 /.m1-private/
 /.agent-logs/
