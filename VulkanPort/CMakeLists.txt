@@ -75,12 +75,18 @@ add_library(VkTemplateCore STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Settings/ParametersController.cpp")
 target_include_directories(VkTemplateCore PUBLIC "${VK_TEMPLATE_DIR}")
 target_link_libraries(VkTemplateCore PUBLIC Vulkan::Vulkan ${GLFW_TARGET} glm::glm imgui)
+target_link_libraries(VkTemplateCore PRIVATE PainterlyModelLoading)
+set(MODEL_PREVIEW_DIR "${CMAKE_CURRENT_BINARY_DIR}/models")
+foreach(model sphere bunny teapot quad)
+    configure_file("models/${model}.obj" "${MODEL_PREVIEW_DIR}/${model}.obj" COPYONLY)
+endforeach()
 target_compile_definitions(VkTemplateCore PRIVATE
-    VULKAN_CUBE_SHADER_DIR="${SHADER_OUTPUT_DIR}")
+    VULKAN_CUBE_SHADER_DIR="${SHADER_OUTPUT_DIR}"
+    VULKAN_MODEL_PREVIEW_DIR="${MODEL_PREVIEW_DIR}")
 
 add_executable(VulkanPort main.cpp)
 add_dependencies(VulkanPort VulkanPortShaders)
-target_link_libraries(VulkanPort PRIVATE VkTemplateCore PainterlyModelLoading)
+target_link_libraries(VulkanPort PRIVATE VkTemplateCore)
 
 if(MSVC)
     target_compile_options(VulkanPort PRIVATE /W4 /permissive-)

@@ -38,7 +38,9 @@ private:
     void init(const std::optional<std::string>& preferredDeviceName, const MeshData* startupMesh);
     void drawFrame();
     void initImGui();
-    void drawSettings();
+    const char* drawSettings();
+    void switchGeometry(const char* geometry);
+    void frameObjPreview();
     void cleanup();
 
     uint32_t width, height;
@@ -66,6 +68,7 @@ private:
     VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
     std::vector<VkDescriptorSet> descriptorSets;
     painterly::ParametersController settings;
+    std::string geometryError;
     bool imguiInitialized = false;
     std::string deviceName;
 };

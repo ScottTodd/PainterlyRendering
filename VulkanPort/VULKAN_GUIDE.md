@@ -1,6 +1,6 @@
 # Vulkan setup and rendering guide
 
-The Vulkan application opens a 1280×720 GLFW window with an ImGui settings panel. It previews a rotating colored cube by default or loads a triangle OBJ at startup. The Vulkan classes are in `External/VkTemplate` and the settings model is in `Settings`.
+The Vulkan application opens a 1280×720 GLFW window with an ImGui settings panel. It previews a rotating colored cube by default or loads a triangle OBJ at startup. The Geometry dropdown can switch the running preview to sphere, bunny, teapot, or quad. The Vulkan classes are in `External/VkTemplate` and the settings model is in `Settings`.
 
 ## Project layout
 
@@ -51,7 +51,32 @@ $preview = '.\VulkanPort\build\gpu-model-preview\Release\VulkanPort.exe'
 Remove-Item Env:VK_INSTANCE_LAYERS
 ```
 
-`--model` takes an OBJ path relative to the launch directory or an absolute path. OBJ startup logs report source positions, unified vertices, triangles, indices, and uploaded counts. Android should report UVs absent. The preview uses a constant vertex color and a bounds-based model matrix to fit the object while preserving its uploaded coordinates. The OBJ preview camera is offset horizontally to leave room for the settings panel. The Geometry combo remains disconnected from mesh selection.
+`--model` takes an OBJ path relative to the launch directory or an absolute path. OBJ startup logs report source positions, unified vertices, triangles, indices, and uploaded counts. Android should report UVs absent. The preview uses a constant vertex color and a bounds-based model matrix to fit the object while preserving its uploaded coordinates. The OBJ preview camera is offset horizontally to leave room for the settings panel.
+
+## Verify runtime switching on Windows
+
+Launch one copy of the Release executable. Use the **Geometry** dropdown to select sphere, bunny, teapot, quad, then sphere again. Keep the same window open throughout. Check that the selected name and silhouette update together and that the rotation continues. Set Border or Ambient to a different value and confirm the setting survives a model switch. Those settings remain editable during the preview. Bounce is visible and disabled because it requires simulation. Launch with no arguments to start at the cube, or with any of the eight OBJ paths to start at that asset. The initial dropdown readout is `Cube` or `Startup OBJ` until a bundled choice succeeds.
+
+CMake stages the four dropdown assets in the build directory's `models` folder. For a recoverable failure test, temporarily rename a **staged copy**. With the validation layer enabled as shown above, run these commands from the repository root:
+
+```powershell
+$build = (Resolve-Path .\VulkanPort\build\gpu-model-preview).Path
+$staged = Join-Path $build 'models\teapot.obj'
+$backup = "$staged.disabled"
+if (!(Test-Path -LiteralPath $staged) -or (Test-Path -LiteralPath $backup)) {
+    throw 'Expected a staged teapot and no existing backup'
+}
+Move-Item -LiteralPath $staged -Destination $backup
+try {
+    & (Join-Path $build 'Release\VulkanPort.exe')
+} finally {
+    Move-Item -LiteralPath $backup -Destination $staged
+}
+```
+
+In that window, select bunny, then teapot. The panel should show the missing-file diagnostic while bunny stays selected and visible. Select another valid model to clear the error. Close the window to restore the staged copy. The source OBJ files are outside this procedure.
+
+The renderer handles a selection between the UI frame and the next graphics submission. It loads and uploads a candidate with the same code used at startup, then checks `vkDeviceWaitIdle` before retiring the previous mesh. The next command buffer recording binds the new buffers. A load or upload failure leaves the active mesh and selected name in place. Switching can briefly stall while files load and graphics work finishes. The preview has a fixed camera and automatic rotation.
 
 ## Startup sequence
 
